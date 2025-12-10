@@ -41,12 +41,17 @@ export async function logSet({
 
     // Create session if doesn't exist
     if (!currentSessionId) {
+      // Store with noon time to avoid timezone boundary issues
+      const dateToStore = sessionDate
+        ? `${sessionDate}T12:00:00`
+        : new Date().toISOString()
+
       const { data: newSession, error: sessionError } = await serviceRole
         .from('sessions')
         .insert({
           client_id: clientId,
           trainer_id: trainerId,
-          date: sessionDate || new Date().toISOString().split('T')[0],
+          date: dateToStore,
         })
         .select('id')
         .single()
@@ -199,12 +204,17 @@ export async function logSetsBatch({
 
     // Create session if doesn't exist
     if (!currentSessionId) {
+      // Store with noon time to avoid timezone boundary issues
+      const dateToStore = sessionDate
+        ? `${sessionDate}T12:00:00`
+        : new Date().toISOString()
+
       const { data: newSession, error: sessionError } = await serviceRole
         .from('sessions')
         .insert({
           client_id: clientId,
           trainer_id: trainerId,
-          date: sessionDate || new Date().toISOString().split('T')[0],
+          date: dateToStore,
         })
         .select('id')
         .single()

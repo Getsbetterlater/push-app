@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service-role'
+import heicConvert from 'heic-convert'
+import sharp from 'sharp'
 
 const EXTRACTION_PROMPT = `You are an expert at reading handwritten workout logs. Extract all workout session data from this paper workout log image.
 
@@ -98,17 +100,58 @@ export async function POST(request: NextRequest) {
       throw new Error('Failed to fetch image from storage')
     }
 
-    const imageBuffer = await fileData.arrayBuffer()
-    const base64Image = Buffer.from(imageBuffer).toString('base64')
+    let imageBuffer = Buffer.from(await fileData.arrayBuffer())
     const contentType = fileData.type || 'image/jpeg'
+    const fileExt = filePath.toLowerCase().split('.').pop() || ''
 
-    // Determine media type for Claude
+    // Claude only supports: jpeg, png, gif, webp
+    const claudeSupported = ['jpeg', 'jpg', 'png', 'gif', 'webp']
+    const isClaudeSupported = claudeSupported.some(ext =>
+      contentType.includes(ext) || fileExt === ext
+    )
+
+    // Check if it's a HEIC/HEIF file (needs special handling)
+    const isHeic = contentType.includes('heic') ||
+                   contentType.includes('heif') ||
+                   fileExt === 'heic' ||
+                   fileExt === 'heif'
+
+    // Convert unsupported formats to JPEG
+    if (!isClaudeSupported) {
+      try {
+        if (isHeic) {
+          // Use heic-convert for HEIC files
+          const jpegBuffer = await heicConvert({
+            buffer: imageBuffer,
+            format: 'JPEG',
+            quality: 0.9,
+          })
+          imageBuffer = Buffer.from(jpegBuffer)
+        } else {
+          // Use sharp for other formats (AVIF, TIFF, BMP, etc.)
+          const converted = await sharp(imageBuffer)
+            .jpeg({ quality: 90 })
+            .toBuffer()
+          imageBuffer = Buffer.from(converted)
+        }
+      } catch (convertError) {
+        console.error('Image conversion error:', convertError)
+        throw new Error('Failed to process image. Please try a different photo.')
+      }
+    }
+
+    const base64Image = imageBuffer.toString('base64')
+
+    // Determine media type for Claude (only supports jpeg, png, gif, webp)
     let mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp' = 'image/jpeg'
-    if (contentType.includes('png')) {
+    if (!isClaudeSupported) {
+      // We converted to JPEG
+      mediaType = 'image/jpeg'
+    } else if (contentType.includes('png') || fileExt === 'png') {
       mediaType = 'image/png'
-    } else if (contentType.includes('gif')) {
+    } else if (contentType.includes('gif') || fileExt === 'gif') {
       mediaType = 'image/gif'
-    } else if (contentType.includes('webp')) {
+    } else if (contentType.includes('webp') || fileExt === 'webp') {
       mediaType = 'image/webp'
     }
 

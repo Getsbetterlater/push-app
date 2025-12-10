@@ -21,15 +21,17 @@ export function ImportModal({ isOpen, onClose, trainerId }: ImportModalProps) {
   if (!isOpen) return null
 
   const validateFile = (selectedFile: File): boolean => {
-    // Validate file type
-    const validTypes = ['image/jpeg', 'image/jpg', 'image/png']
-    if (!validTypes.includes(selectedFile.type)) {
-      setError('Please select a JPG or PNG image file')
+    // Accept any image type - server will convert if needed
+    const isImage = selectedFile.type.startsWith('image/') ||
+      /\.(jpg|jpeg|png|heic|heif|webp|avif|bmp|gif|tiff?)$/i.test(selectedFile.name)
+
+    if (!isImage) {
+      setError('Please select an image file')
       return false
     }
-    // Validate file size (max 10MB)
-    if (selectedFile.size > 10 * 1024 * 1024) {
-      setError('File size must be less than 10MB')
+    // Validate file size (max 20MB for high-res phone photos)
+    if (selectedFile.size > 20 * 1024 * 1024) {
+      setError('File size must be less than 20MB')
       return false
     }
     return true
@@ -251,13 +253,13 @@ export function ImportModal({ isOpen, onClose, trainerId }: ImportModalProps) {
                         <span className="font-semibold text-indigo-600">Click to choose</span>
                         {' '}or drag and drop
                       </p>
-                      <p className="text-xs text-gray-500">JPG, JPEG or PNG up to 10MB</p>
+                      <p className="text-xs text-gray-500">Any photo format up to 20MB</p>
                     </>
                   )}
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                    accept="image/*"
                     onChange={handleFileChange}
                     className="hidden"
                     disabled={uploading}

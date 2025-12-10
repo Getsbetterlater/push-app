@@ -63,6 +63,52 @@ interface ClientDraft {
   showExerciseSelector: boolean
 }
 
+const DRAFTS_STORAGE_KEY = 'push-session-drafts'
+
+// Helper to load drafts from localStorage
+function loadDraftsFromStorage(): Map<string, ClientDraft> {
+  if (typeof window === 'undefined') return new Map()
+  try {
+    const stored = localStorage.getItem(DRAFTS_STORAGE_KEY)
+    if (stored) {
+      const parsed = JSON.parse(stored)
+      return new Map(Object.entries(parsed))
+    }
+  } catch (e) {
+    console.error('Failed to load drafts from storage:', e)
+  }
+  return new Map()
+}
+
+// Helper to save drafts to localStorage
+function saveDraftsToStorage(drafts: Map<string, ClientDraft>) {
+  if (typeof window === 'undefined') return
+  try {
+    const obj = Object.fromEntries(drafts)
+    localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(obj))
+  } catch (e) {
+    console.error('Failed to save drafts to storage:', e)
+  }
+}
+
+// Export function to check if a client has an active session
+export function getActiveSessionForClient(clientId: string): ClientDraft | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const stored = localStorage.getItem(DRAFTS_STORAGE_KEY)
+    if (stored) {
+      const parsed = JSON.parse(stored)
+      const draft = parsed[clientId]
+      if (draft && (draft.loggedSets?.length > 0 || draft.sessionId || draft.selectedRoutine)) {
+        return draft
+      }
+    }
+  } catch (e) {
+    console.error('Failed to check active session:', e)
+  }
+  return null
+}
+
 export function SessionLogger({
   trainerId,
   clients,
@@ -72,8 +118,8 @@ export function SessionLogger({
 }: SessionLoggerProps) {
   const router = useRouter()
 
-  // Multi-client session drafts stored in memory
-  const [clientDrafts, setClientDrafts] = useState<Map<string, ClientDraft>>(new Map())
+  // Multi-client session drafts - initialized from localStorage
+  const [clientDrafts, setClientDrafts] = useState<Map<string, ClientDraft>>(() => loadDraftsFromStorage())
   const [showClientPicker, setShowClientPicker] = useState(false)
 
   // Current session state
@@ -155,9 +201,9 @@ export function SessionLogger({
     }
   }, [selectedRoutine, currentExerciseIndex, currentSetIndex, showExerciseSelector])
 
-  // Save current session as draft
+  // Save current session as draft (also persists to localStorage)
   const saveCurrentDraft = () => {
-    if (!selectedClientId) return
+    if (!selectedClientId || !selectedRoutine) return
 
     const draft: ClientDraft = {
       clientId: selectedClientId,
@@ -174,6 +220,7 @@ export function SessionLogger({
     setClientDrafts(prev => {
       const newDrafts = new Map(prev)
       newDrafts.set(selectedClientId, draft)
+      saveDraftsToStorage(newDrafts)
       return newDrafts
     })
   }
@@ -386,10 +433,11 @@ export function SessionLogger({
         alert(`${selectedClient!.name} has ${result.sessionsRemaining} sessions remaining!`)
       }
 
-      // Remove draft for this client
+      // Remove draft for this client (and persist to localStorage)
       setClientDrafts(prev => {
         const newDrafts = new Map(prev)
         newDrafts.delete(selectedClient!.id)
+        saveDraftsToStorage(newDrafts)
         return newDrafts
       })
 
@@ -479,12 +527,14 @@ export function SessionLogger({
                       onClick={() => {
                         setSelectedRoutine(session)
                         setShowExerciseSelector(true)
+                        // Save draft after selecting routine
+                        setTimeout(() => saveCurrentDraft(), 0)
                       }}
                       disabled={deletingSessionId === session.id}
                       className="w-full text-left p-4 rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 transition-colors disabled:opacity-50 pr-12"
                     >
                       <div className="font-medium text-gray-900">
-                        {new Date(session.date).toLocaleDateString('en-US', {
+                        {new Date(session.date + 'T12:00:00').toLocaleDateString('en-US', {
                           weekday: 'short',
                           month: 'short',
                           day: 'numeric',
@@ -519,10 +569,10 @@ export function SessionLogger({
           </div>
 
           <button
-            onClick={() => router.push('/dashboard/session')}
+            onClick={() => router.push('/dashboard')}
             className="mt-4 text-sm text-gray-500 hover:text-gray-700"
           >
-            ← Choose Different Client
+            ← Back to Dashboard
           </button>
         </div>
 
@@ -644,26 +694,30 @@ export function SessionLogger({
             </h1>
             <div className="flex items-center gap-3">
               <button
+                onClick={() => router.push(`/dashboard/client/${selectedClient.id}`)}
+                className="text-sm text-indigo-600 hover:text-indigo-500 font-medium"
+              >
+                View Progress
+              </button>
+              <button
                 onClick={handleSwitchClient}
                 className="text-sm text-indigo-600 hover:text-indigo-500 font-medium"
               >
                 Switch Client
               </button>
-              {sessionId && (
-                <button
-                  onClick={handleFinishSession}
-                  disabled={finishing}
-                  className="rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-500 disabled:bg-gray-400"
-                >
-                  {finishing ? 'Finishing...' : 'Finish Session'}
-                </button>
-              )}
+              <button
+                onClick={handleFinishSession}
+                disabled={finishing}
+                className="rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-500 disabled:bg-gray-400"
+              >
+                {finishing ? 'Finishing...' : 'Finish Session'}
+              </button>
             </div>
           </div>
 
           {/* Date display */}
           <p className="text-sm text-gray-500 mb-6">
-            {new Date(sessionDate).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+            {new Date(sessionDate + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
           </p>
 
           <div className="bg-white rounded-lg shadow p-4 mb-4">
@@ -853,6 +907,9 @@ export function SessionLogger({
         // Finished all sets for this exercise - go back to exercise selector
         setShowExerciseSelector(true)
       }
+
+      // Save draft after logging
+      setTimeout(() => saveCurrentDraft(), 0)
     } finally {
       setLogging(false)
     }
@@ -940,6 +997,9 @@ export function SessionLogger({
 
       // Go back to exercise selector
       setShowExerciseSelector(true)
+
+      // Save draft after finishing exercise
+      setTimeout(() => saveCurrentDraft(), 0)
     } catch (error) {
       // Revert local state on error
       setLoggedSets(prev => prev.slice(0, prev.length - setsToAdd.length))

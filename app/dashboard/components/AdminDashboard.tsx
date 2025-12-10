@@ -1,8 +1,12 @@
 import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/service-role'
 import Link from 'next/link'
+import { TrainerManagement } from './TrainerManagement'
+import { ClientManagement } from './ClientManagement'
 
 export async function AdminDashboard({ userId }: { userId: string }) {
   const supabase = await createClient()
+  const serviceRole = createServiceRoleClient()
 
   // Fetch gym information
   const { data: gym } = await supabase
@@ -12,17 +16,18 @@ export async function AdminDashboard({ userId }: { userId: string }) {
     .single()
 
   // Fetch trainers for this gym
-  const { data: trainers } = await supabase
+  const { data: trainers } = await serviceRole
     .from('trainers')
     .select('*')
     .eq('gym_id', gym?.id || '')
     .order('created_at', { ascending: false })
 
-  // Fetch clients for this gym
-  const { data: clients } = await supabase
+  // Fetch clients for this gym with trainer info
+  const { data: clients } = await serviceRole
     .from('clients')
-    .select('*')
+    .select('*, trainers(id, name, first_name, last_name)')
     .eq('gym_id', gym?.id || '')
+    .order('name')
 
   // Get user info
   const {
@@ -30,6 +35,9 @@ export async function AdminDashboard({ userId }: { userId: string }) {
   } = await supabase.auth.getUser()
 
   const adminName = user?.user_metadata?.admin_name || 'Admin'
+
+  // Count unassigned clients
+  const unassignedCount = clients?.filter(c => !c.trainer_id).length || 0
 
   return (
     <div className="space-y-6">
@@ -59,7 +67,7 @@ export async function AdminDashboard({ userId }: { userId: string }) {
           </div>
 
           {/* Stats */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="rounded-md bg-indigo-50 p-4">
               <h3 className="text-sm font-medium text-indigo-800">Total Trainers</h3>
               <p className="mt-2 text-3xl font-semibold text-indigo-900">
@@ -72,6 +80,14 @@ export async function AdminDashboard({ userId }: { userId: string }) {
                 {clients?.length || 0}
               </p>
             </div>
+            {unassignedCount > 0 && (
+              <div className="rounded-md bg-yellow-50 p-4">
+                <h3 className="text-sm font-medium text-yellow-800">Unassigned Clients</h3>
+                <p className="mt-2 text-3xl font-semibold text-yellow-900">
+                  {unassignedCount}
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -88,49 +104,26 @@ export async function AdminDashboard({ userId }: { userId: string }) {
           </Link>
         </div>
 
-        {trainers && trainers.length > 0 ? (
-          <div className="mt-4 overflow-hidden">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                    Name
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                    Email
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                    Status
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200 bg-white">
-                {trainers.map((trainer) => (
-                  <tr key={trainer.id}>
-                    <td className="whitespace-nowrap px-6 py-4 text-sm font-medium text-gray-900">
-                      {trainer.first_name || trainer.name} {trainer.last_name || ''}
-                    </td>
-                    <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
-                      {trainer.email || 'N/A'}
-                    </td>
-                    <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
-                      <span className="inline-flex rounded-full bg-green-100 px-2 text-xs font-semibold leading-5 text-green-800">
-                        Active
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="mt-4 text-center py-12">
-            <p className="text-sm text-gray-500">No trainers yet.</p>
-            <p className="mt-1 text-sm text-gray-400">
-              Get started by adding your first trainer.
-            </p>
-          </div>
-        )}
+        <TrainerManagement
+          trainers={trainers || []}
+          gymId={gym?.id || ''}
+        />
+      </div>
+
+      {/* Clients Section */}
+      <div className="rounded-lg bg-white p-6 shadow">
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-semibold text-gray-900">All Clients</h3>
+        </div>
+        <p className="mt-1 text-sm text-gray-500">
+          Manage client assignments across trainers. Reassign clients when trainers leave or to balance workloads.
+        </p>
+
+        <ClientManagement
+          clients={clients || []}
+          trainers={trainers || []}
+          gymId={gym?.id || ''}
+        />
       </div>
     </div>
   )
