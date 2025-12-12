@@ -107,27 +107,32 @@ export function ReviewForm({ importId, trainerId, gymId, sessions: initialSessio
         ...session,
         exercises: session.exercises.map(exercise => {
           const currentSets = exercise.sets
-          if (currentSets.length >= targetSetCount) {
-            // Don't remove sets, only add
-            return exercise
+
+          // If we need more sets, add them
+          if (currentSets.length < targetSetCount) {
+            const newSets = [...currentSets]
+            while (newSets.length < targetSetCount) {
+              const lastSet = newSets[newSets.length - 1]
+              const newSetNumber = newSets.length > 0
+                ? Math.max(...newSets.map(s => s.set_number)) + 1
+                : 1
+              newSets.push({
+                set_number: newSetNumber,
+                weight: lastSet?.weight || null,
+                reps: lastSet?.reps || null,
+                notes: null
+              })
+            }
+            return { ...exercise, sets: newSets }
           }
 
-          // Add sets until we reach the target count
-          const newSets = [...currentSets]
-          while (newSets.length < targetSetCount) {
-            const lastSet = newSets[newSets.length - 1]
-            const newSetNumber = newSets.length > 0
-              ? Math.max(...newSets.map(s => s.set_number)) + 1
-              : 1
-            newSets.push({
-              set_number: newSetNumber,
-              weight: lastSet?.weight || null,
-              reps: lastSet?.reps || null,
-              notes: null
-            })
+          // If we need fewer sets, remove them
+          if (currentSets.length > targetSetCount) {
+            return { ...exercise, sets: currentSets.slice(0, targetSetCount) }
           }
 
-          return { ...exercise, sets: newSets }
+          // Already at target count
+          return exercise
         })
       }))
     })
@@ -225,7 +230,12 @@ export function ReviewForm({ importId, trainerId, gymId, sessions: initialSessio
       }
 
       console.log('Save successful, redirecting...')
-      router.push('/dashboard')
+      // Redirect to client dashboard if clientId exists, otherwise trainer dashboard
+      if (result.clientId) {
+        router.push(`/dashboard/client/${result.clientId}`)
+      } else {
+        router.push('/dashboard')
+      }
       router.refresh()
     } catch (error) {
       console.error('Save exception:', error)
@@ -257,42 +267,39 @@ export function ReviewForm({ importId, trainerId, gymId, sessions: initialSessio
 
   return (
     <div className="space-y-6">
-      {/* Photo reference */}
-      <div className="rounded-lg bg-white p-4 shadow">
-        <h3 className="text-sm font-medium text-gray-700 mb-2">Original Photo</h3>
-        <img
-          src={photoUrl}
-          alt="Original workout sheet"
-          className="max-h-48 rounded border object-contain"
-        />
-      </div>
+      {/* Photo reference and Quick add sets - side by side */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Photo reference */}
+        <div className="rounded-lg bg-white p-4 shadow">
+          <h3 className="text-sm font-medium text-gray-700 mb-2">Original Photo</h3>
+          <img
+            src={photoUrl}
+            alt="Original workout sheet"
+            className="w-full max-h-48 rounded border object-contain"
+          />
+        </div>
 
-      {/* Global set multiplier */}
-      <div className="rounded-lg bg-white p-4 shadow">
-        <div className="flex items-center gap-4">
-          <label className="text-sm font-medium text-gray-900">
-            Quick add sets to all exercises:
-          </label>
-          <select
-            onChange={(e) => {
-              const value = parseInt(e.target.value)
-              if (value > 0) {
-                applySetMultiplier(value)
-                e.target.value = ''
-              }
-            }}
-            className="rounded-md border-gray-300 text-sm text-gray-900 focus:border-indigo-500 focus:ring-indigo-500"
-            defaultValue=""
-          >
-            <option value="" disabled>Select sets per exercise...</option>
-            <option value="2">2 sets each</option>
-            <option value="3">3 sets each</option>
-            <option value="4">4 sets each</option>
-            <option value="5">5 sets each</option>
-          </select>
-          <span className="text-xs text-gray-500">
-            Adds sets with same weight/reps to every exercise
-          </span>
+        {/* Global set multiplier */}
+        <div className="rounded-lg bg-white p-4 shadow">
+          <h3 className="text-sm font-medium text-gray-900 mb-2">Quick Sets</h3>
+          <p className="text-sm text-gray-600 mb-4">
+            Apply to all exercises at once
+          </p>
+          <div className="grid grid-cols-4 gap-2">
+            {[2, 3, 4, 5].map(count => (
+              <button
+                key={count}
+                type="button"
+                onClick={() => applySetMultiplier(count)}
+                className="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+              >
+                {count} sets
+              </button>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-gray-500">
+            Copies weight/reps from last set
+          </p>
         </div>
       </div>
 

@@ -5,7 +5,8 @@ import { createServiceRoleClient } from '@/lib/supabase/service-role'
 import heicConvert from 'heic-convert'
 import sharp from 'sharp'
 
-const EXTRACTION_PROMPT = `You are an expert at reading handwritten workout logs. Extract all workout session data from this paper workout log image.
+function getExtractionPrompt(currentYear: number) {
+  return `You are an expert at reading handwritten workout logs. Extract all workout session data from this paper workout log image.
 
 Return a JSON object with this exact structure:
 {
@@ -33,13 +34,19 @@ Return a JSON object with this exact structure:
 }
 
 Guidelines:
-- Extract ALL sessions visible on the page (there may be 6-8 session blocks)
+- LOOK FOR EVERY DATE on the page
+- Each date is a separate session
+- Dates typically appear after the DATE: section of the sheet
+- Extract EACH date with its associated exercises as a separate session object
+- There should be one session object per date found
 - Be forgiving of handwriting - make your best guess
 - If you can't read something, use null or note it in extraction_notes
 - Include weight units if visible, otherwise assume lbs
 - Parse dates in any format you find into YYYY-MM-DD
+- **IMPORTANT: If a date doesn't include a year (e.g., "12/10"), assume it's from the current year ${currentYear}**
 - If a field is illegible, include what you can read with [?] for unclear parts
 - Return ONLY valid JSON, no other text`
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -165,6 +172,9 @@ export async function POST(request: NextRequest) {
       apiKey,
     })
 
+    // Get current year for date interpretation
+    const currentYear = new Date().getFullYear()
+
     const response = await anthropic.messages.create({
       model: 'claude-sonnet-4-20250514',
       max_tokens: 4096,
@@ -182,7 +192,7 @@ export async function POST(request: NextRequest) {
             },
             {
               type: 'text',
-              text: EXTRACTION_PROMPT,
+              text: getExtractionPrompt(currentYear),
             },
           ],
         },

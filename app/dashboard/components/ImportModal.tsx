@@ -8,9 +8,10 @@ interface ImportModalProps {
   isOpen: boolean
   onClose: () => void
   trainerId: string
+  clientId?: string
 }
 
-export function ImportModal({ isOpen, onClose, trainerId }: ImportModalProps) {
+export function ImportModal({ isOpen, onClose, trainerId, clientId }: ImportModalProps) {
   const [file, setFile] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -123,6 +124,7 @@ export function ImportModal({ isOpen, onClose, trainerId }: ImportModalProps) {
       // Create import record via server action
       const result = await createImportRecord({
         trainerId,
+        clientId,
         photoUrl: urlData.publicUrl,
       })
 

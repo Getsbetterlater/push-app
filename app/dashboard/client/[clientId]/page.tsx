@@ -104,14 +104,14 @@ export default async function ClientPage({
     .eq('client_id', clientId)
     .order('date', { ascending: true })
 
-  // Get pending imports for this trainer (to be reviewed and potentially assigned to this client)
+  // Get pending imports for this specific client
   const trainerId = trainer?.id || client.trainer_id
   let imports: ImportData[] = []
   if (trainerId) {
     const { data: importData } = await serviceRole
       .from('imports')
       .select('*')
-      .eq('trainer_id', trainerId)
+      .eq('client_id', clientId)
       .in('status', ['pending', 'processing', 'extracted', 'failed'])
       .order('created_at', { ascending: false })
       .limit(10)
@@ -175,6 +175,7 @@ export default async function ClientPage({
           <div className="mt-6">
             <ClientPaperImports
               trainerId={trainerId}
+              clientId={clientId}
               imports={imports}
             />
           </div>

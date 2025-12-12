@@ -73,6 +73,7 @@ function parseReps(reps: string | null): number {
 
 export function ClientProgressDashboard({ client, sessions }: ClientProgressDashboardProps) {
   const [selectedExercise, setSelectedExercise] = useState<string | null>(null)
+  const [showAllRecords, setShowAllRecords] = useState(false)
 
   // Calculate overall stats
   const overallStats = useMemo(() => {
@@ -235,30 +236,40 @@ export function ClientProgressDashboard({ client, sessions }: ClientProgressDash
       <div className="rounded-lg bg-white p-6 shadow">
         <h2 className="text-lg font-semibold text-gray-900 mb-4">Personal Records</h2>
         {personalRecords.length > 0 ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {personalRecords.map((pr, index) => (
-              <div
-                key={pr.name}
-                className="flex items-center justify-between rounded-lg border border-gray-200 p-3 hover:bg-gray-50 cursor-pointer"
-                onClick={() => setSelectedExercise(pr.name)}
-              >
-                <div className="flex items-center gap-3">
-                  {index < 3 && (
-                    <span className="text-xl">
-                      {index === 0 ? '🥇' : index === 1 ? '🥈' : '🥉'}
-                    </span>
-                  )}
-                  <div>
-                    <p className="font-medium text-gray-900">{pr.name}</p>
-                    <p className="text-xs text-gray-500">{pr.totalSets} sets total</p>
+          <>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {(showAllRecords ? personalRecords : personalRecords.slice(0, 3)).map((pr, index) => (
+                <div
+                  key={pr.name}
+                  className="flex items-center justify-between rounded-lg border border-gray-200 p-3 hover:bg-gray-50 cursor-pointer"
+                  onClick={() => setSelectedExercise(pr.name)}
+                >
+                  <div className="flex items-center gap-3">
+                    {index < 3 && (
+                      <span className="text-xl">
+                        {index === 0 ? '🥇' : index === 1 ? '🥈' : '🥉'}
+                      </span>
+                    )}
+                    <div>
+                      <p className="font-medium text-gray-900">{pr.name}</p>
+                      <p className="text-xs text-gray-500">{pr.totalSets} sets total</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-lg font-bold text-indigo-600">{pr.maxWeight} lbs</p>
                   </div>
                 </div>
-                <div className="text-right">
-                  <p className="text-lg font-bold text-indigo-600">{pr.maxWeight} lbs</p>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+            {personalRecords.length > 3 && (
+              <button
+                onClick={() => setShowAllRecords(!showAllRecords)}
+                className="mt-3 text-sm text-indigo-600 hover:text-indigo-500 font-medium"
+              >
+                {showAllRecords ? 'Show less' : 'More...'}
+              </button>
+            )}
+          </>
         ) : (
           <p className="text-gray-500">No weight data recorded yet.</p>
         )}
@@ -266,19 +277,9 @@ export function ClientProgressDashboard({ client, sessions }: ClientProgressDash
 
       {/* Exercise Progress */}
       <div className="rounded-lg bg-white p-6 shadow">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">Exercise Progress</h2>
-        <div className="mb-4">
-          <select
-            value={selectedExercise || ''}
-            onChange={(e) => setSelectedExercise(e.target.value || null)}
-            className="block w-full max-w-xs rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-          >
-            <option value="">Select an exercise...</option>
-            {exerciseStats.map(ex => (
-              <option key={ex.name} value={ex.name}>{ex.name}</option>
-            ))}
-          </select>
-        </div>
+        <h2 className="text-lg font-semibold text-gray-900 mb-4">
+          {selectedExercise ? `${selectedExercise} - Progress` : 'Exercise Progress'}
+        </h2>
 
         {selectedExerciseStats ? (
           <div className="space-y-4">
@@ -362,7 +363,7 @@ export function ClientProgressDashboard({ client, sessions }: ClientProgressDash
             </div>
           </div>
         ) : (
-          <p className="text-gray-500">Select an exercise to see detailed progress.</p>
+          <p className="text-gray-500">Click a Personal Record for detailed progress</p>
         )}
       </div>
 

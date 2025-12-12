@@ -139,9 +139,11 @@ export async function deleteImport(importId: string) {
 
 export async function createImportRecord({
   trainerId,
+  clientId,
   photoUrl,
 }: {
   trainerId: string
+  clientId?: string
   photoUrl: string
 }) {
   const supabase = await createClient()
@@ -169,11 +171,16 @@ export async function createImportRecord({
   }
 
   // Create import record (use service role to bypass RLS)
-  const { error: importError } = await serviceRole.from('imports').insert({
-    trainer_id: trainerId,
-    photo_url: photoUrl,
-    status: 'pending',
-  })
+  const { data: importRecord, error: importError } = await serviceRole
+    .from('imports')
+    .insert({
+      trainer_id: trainerId,
+      client_id: clientId || null,
+      photo_url: photoUrl,
+      status: 'pending',
+    })
+    .select()
+    .single()
 
   if (importError) {
     return { error: `Failed to create import record: ${importError.message}` }
@@ -181,5 +188,5 @@ export async function createImportRecord({
 
   revalidatePath('/dashboard')
 
-  return { success: true }
+  return { success: true, importId: importRecord.id }
 }

@@ -78,49 +78,59 @@ export async function saveReviewedData({
     for (const session of sessions) {
       console.log('Processing session:', session.client_name, session.date)
 
-      if (!session.client_name || !session.date) {
-        console.log('Skipping session - missing client_name or date')
+      if (!session.date) {
+        console.log('Skipping session - missing date')
         continue // Skip sessions without required fields
       }
 
-      // Check if client exists
+      // Use the import's client_id if it exists, otherwise look up by name
       let clientId: string
 
-      console.log('Looking for existing client:', session.client_name, 'in gym:', gymId)
-      const { data: existingClient, error: clientLookupError } = await serviceRole
-        .from('clients')
-        .select('id')
-        .eq('gym_id', gymId)
-        .ilike('name', session.client_name)
-        .single()
-
-      console.log('existingClient:', existingClient, 'error:', clientLookupError)
-
-      if (existingClient) {
-        clientId = existingClient.id
-        console.log('Using existing client:', clientId)
-      } else {
-        // Create new client
-        console.log('Creating new client...')
-        const { data: newClient, error: clientError } = await serviceRole
+      if (importRecord.client_id) {
+        // Import is tied to a specific client - use that client_id
+        clientId = importRecord.client_id
+        console.log('Using client_id from import:', clientId)
+      } else if (session.client_name) {
+        // No client_id in import - look up by name (legacy flow)
+        console.log('Looking for existing client:', session.client_name, 'in gym:', gymId)
+        const { data: existingClient, error: clientLookupError } = await serviceRole
           .from('clients')
-          .insert({
-            gym_id: gymId,
-            trainer_id: trainerId,
-            name: session.client_name,
-          })
           .select('id')
+          .eq('gym_id', gymId)
+          .ilike('name', session.client_name)
           .single()
 
-        console.log('newClient:', newClient, 'clientError:', clientError)
+        console.log('existingClient:', existingClient, 'error:', clientLookupError)
 
-        if (clientError || !newClient) {
-          console.error('Failed to create client:', clientError)
-          continue
+        if (existingClient) {
+          clientId = existingClient.id
+          console.log('Using existing client:', clientId)
+        } else {
+          // Create new client
+          console.log('Creating new client...')
+          const { data: newClient, error: clientError } = await serviceRole
+            .from('clients')
+            .insert({
+              gym_id: gymId,
+              trainer_id: trainerId,
+              name: session.client_name,
+            })
+            .select('id')
+            .single()
+
+          console.log('newClient:', newClient, 'clientError:', clientError)
+
+          if (clientError || !newClient) {
+            console.error('Failed to create client:', clientError)
+            continue
+          }
+
+          clientId = newClient.id
+          console.log('Created new client:', clientId)
         }
-
-        clientId = newClient.id
-        console.log('Created new client:', clientId)
+      } else {
+        console.log('Skipping session - no client_id in import and no client_name in session')
+        continue
       }
 
       // Create session record
@@ -209,7 +219,7 @@ export async function saveReviewedData({
     revalidatePath('/dashboard')
 
     console.log('=== saveReviewedData completed successfully ===')
-    return { success: true }
+    return { success: true, clientId: importRecord.client_id }
   } catch (error) {
     console.error('Save error:', error)
     return { error: error instanceof Error ? error.message : 'Failed to save data' }

@@ -139,6 +139,7 @@ export function SessionLogger({
   const [localPastSessions, setLocalPastSessions] = useState<PastSession[]>(pastSessions)
 
   const justLoggedRef = useRef(false)
+  const justSavedDraftRef = useRef(false)
 
   // Update local sessions when props change
   useEffect(() => {
@@ -147,6 +148,12 @@ export function SessionLogger({
 
   // Load draft when client changes
   useEffect(() => {
+    // Skip if we just saved the draft ourselves
+    if (justSavedDraftRef.current) {
+      justSavedDraftRef.current = false
+      return
+    }
+
     if (selectedClientId) {
       const draft = clientDrafts.get(selectedClientId)
       if (draft) {
@@ -217,6 +224,9 @@ export function SessionLogger({
       showExerciseSelector,
     }
 
+    // Set flag to prevent reloading our own save
+    justSavedDraftRef.current = true
+
     setClientDrafts(prev => {
       const newDrafts = new Map(prev)
       newDrafts.set(selectedClientId, draft)
@@ -227,7 +237,7 @@ export function SessionLogger({
 
   // Get active client sessions count
   const getActiveSessionsCount = () => {
-    return Array.from(clientDrafts.values()).filter(d => d.loggedSets.length > 0 || d.sessionId).length
+    return Array.from(clientDrafts.values()).filter(d => d.loggedSets?.length > 0 || d.sessionId || d.selectedRoutine).length
   }
 
   // Step 1: Client Selection
@@ -244,7 +254,7 @@ export function SessionLogger({
               <div className="space-y-2">
                 {clients.map((client) => {
                   const draft = clientDrafts.get(client.id)
-                  const hasActiveDraft = draft && (draft.loggedSets.length > 0 || draft.sessionId)
+                  const hasActiveDraft = draft && (draft.loggedSets?.length > 0 || draft.sessionId || draft.selectedRoutine)
 
                   return (
                     <button
@@ -260,7 +270,7 @@ export function SessionLogger({
                         <div className="font-medium text-gray-900">{client.name}</div>
                         {hasActiveDraft && (
                           <span className="text-xs bg-yellow-200 text-yellow-800 px-2 py-1 rounded-full">
-                            In Progress
+                            Session Active
                           </span>
                         )}
                       </div>
@@ -595,7 +605,7 @@ export function SessionLogger({
                 <div className="space-y-2">
                   {clients.map((client) => {
                     const draft = clientDrafts.get(client.id)
-                    const hasActiveDraft = draft && (draft.loggedSets.length > 0 || draft.sessionId)
+                    const hasActiveDraft = draft && (draft.loggedSets?.length > 0 || draft.sessionId || draft.selectedRoutine)
                     const isCurrentClient = client.id === selectedClientId
 
                     return (
@@ -614,23 +624,17 @@ export function SessionLogger({
                         <div className="flex items-center justify-between">
                           <div className="font-medium text-gray-900">{client.name}</div>
                           <div className="flex items-center gap-2">
-                            {isCurrentClient && (
+                            {isCurrentClient ? (
                               <span className="text-xs bg-indigo-200 text-indigo-800 px-2 py-1 rounded-full">
                                 Current
                               </span>
-                            )}
-                            {hasActiveDraft && !isCurrentClient && (
+                            ) : hasActiveDraft ? (
                               <span className="text-xs bg-yellow-200 text-yellow-800 px-2 py-1 rounded-full">
-                                In Progress
+                                Session Active
                               </span>
-                            )}
+                            ) : null}
                           </div>
                         </div>
-                        {hasActiveDraft && draft && (
-                          <div className="text-sm text-yellow-700 mt-1">
-                            {draft.loggedSets.length} sets logged
-                          </div>
-                        )}
                       </button>
                     )
                   })}
@@ -797,7 +801,7 @@ export function SessionLogger({
                 <div className="space-y-2">
                   {clients.map((client) => {
                     const draft = clientDrafts.get(client.id)
-                    const hasActiveDraft = draft && (draft.loggedSets.length > 0 || draft.sessionId)
+                    const hasActiveDraft = draft && (draft.loggedSets?.length > 0 || draft.sessionId || draft.selectedRoutine)
                     const isCurrentClient = client.id === selectedClientId
 
                     return (
@@ -816,23 +820,17 @@ export function SessionLogger({
                         <div className="flex items-center justify-between">
                           <div className="font-medium text-gray-900">{client.name}</div>
                           <div className="flex items-center gap-2">
-                            {isCurrentClient && (
+                            {isCurrentClient ? (
                               <span className="text-xs bg-indigo-200 text-indigo-800 px-2 py-1 rounded-full">
                                 Current
                               </span>
-                            )}
-                            {hasActiveDraft && !isCurrentClient && (
+                            ) : hasActiveDraft ? (
                               <span className="text-xs bg-yellow-200 text-yellow-800 px-2 py-1 rounded-full">
-                                In Progress
+                                Session Active
                               </span>
-                            )}
+                            ) : null}
                           </div>
                         </div>
-                        {hasActiveDraft && draft && (
-                          <div className="text-sm text-yellow-700 mt-1">
-                            {draft.loggedSets.length} sets logged
-                          </div>
-                        )}
                       </button>
                     )
                   })}
@@ -890,13 +888,32 @@ export function SessionLogger({
         setSessionId(result.sessionId)
       }
 
-      // Record logged set
-      setLoggedSets(prev => [...prev, {
-        exerciseIndex: currentExerciseIndex,
-        setIndex: currentSetIndex,
-        weight: activeSet.weight,
-        reps: activeSet.reps,
-      }])
+      // Check if we're editing an existing set or logging a new one
+      const existingSetIndex = loggedSets.findIndex(
+        s => s.exerciseIndex === currentExerciseIndex && s.setIndex === currentSetIndex
+      )
+
+      if (existingSetIndex !== -1) {
+        // Update existing set
+        setLoggedSets(prev => {
+          const updated = [...prev]
+          updated[existingSetIndex] = {
+            exerciseIndex: currentExerciseIndex,
+            setIndex: currentSetIndex,
+            weight: activeSet.weight,
+            reps: activeSet.reps,
+          }
+          return updated
+        })
+      } else {
+        // Add new logged set
+        setLoggedSets(prev => [...prev, {
+          exerciseIndex: currentExerciseIndex,
+          setIndex: currentSetIndex,
+          weight: activeSet.weight,
+          reps: activeSet.reps,
+        }])
+      }
 
       // Auto-advance to next set or back to exercise selector
       if (!isLastSet) {
@@ -1105,18 +1122,34 @@ export function SessionLogger({
         {/* Logged Sets Summary */}
         {setsLoggedForCurrentExercise > 0 && (
           <div className="bg-gray-50 rounded-lg p-4 mb-4">
-            <h3 className="text-sm font-medium text-gray-700 mb-2">Logged Sets</h3>
+            <h3 className="text-sm font-medium text-gray-700 mb-2">Logged Sets (click to edit)</h3>
             <div className="flex flex-wrap gap-2">
               {loggedSets
                 .filter(s => s.exerciseIndex === currentExerciseIndex)
-                .map((s, i) => (
-                  <span
-                    key={i}
-                    className="inline-flex items-center px-3 py-1 rounded-full bg-green-100 text-green-800 text-sm"
-                  >
-                    {s.weight} × {s.reps}
-                  </span>
-                ))}
+                .map((s, i) => {
+                  const isCurrentSet = s.setIndex === currentSetIndex
+                  return (
+                    <button
+                      key={i}
+                      onClick={() => {
+                        // Get original reps from the routine for this set
+                        const originalSet = selectedRoutine.exercises[currentExerciseIndex].sets[s.setIndex]
+                        setCurrentSetIndex(s.setIndex)
+                        setActiveSet({
+                          weight: s.weight,
+                          reps: originalSet?.reps || s.reps,
+                        })
+                      }}
+                      className={`inline-flex items-center px-3 py-1 rounded-full text-sm transition-colors ${
+                        isCurrentSet
+                          ? 'bg-indigo-600 text-white ring-2 ring-indigo-600 ring-offset-2'
+                          : 'bg-green-100 text-green-800 hover:bg-green-200'
+                      }`}
+                    >
+                      {s.weight} × {s.reps}
+                    </button>
+                  )
+                })}
             </div>
           </div>
         )}
@@ -1126,24 +1159,13 @@ export function SessionLogger({
       <div className="fixed bottom-0 left-0 right-0 bg-white border-t p-4 shadow-lg">
         <div className="mx-auto max-w-lg space-y-3">
           {/* Main action row */}
-          <div className="flex gap-3">
-            <button
-              onClick={handleLogSet}
-              disabled={logging || !activeSet.weight || !activeSet.reps}
-              className="flex-1 rounded-lg bg-indigo-600 py-4 text-lg font-bold text-white shadow-sm hover:bg-indigo-500 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
-            >
-              {logging ? 'Logging...' : 'Log Set'}
-            </button>
-            {sessionId && (
-              <button
-                onClick={handleFinishSession}
-                disabled={finishing}
-                className="rounded-lg bg-green-600 px-6 py-4 text-lg font-bold text-white shadow-sm hover:bg-green-500 disabled:bg-gray-400 transition-colors"
-              >
-                {finishing ? '...' : 'Finish'}
-              </button>
-            )}
-          </div>
+          <button
+            onClick={handleLogSet}
+            disabled={logging || !activeSet.weight || !activeSet.reps}
+            className="w-full rounded-lg bg-indigo-600 py-4 text-lg font-bold text-white shadow-sm hover:bg-indigo-500 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+          >
+            {logging ? 'Logging...' : 'Log Set'}
+          </button>
 
           {/* Finish Exercise button - only show if there are remaining sets */}
           {remainingSetsCount > 0 && (
@@ -1180,7 +1202,7 @@ export function SessionLogger({
               <div className="space-y-2">
                 {clients.map((client) => {
                   const draft = clientDrafts.get(client.id)
-                  const hasActiveDraft = draft && (draft.loggedSets.length > 0 || draft.sessionId)
+                  const hasActiveDraft = draft && (draft.loggedSets?.length > 0 || draft.sessionId || draft.selectedRoutine)
                   const isCurrentClient = client.id === selectedClientId
 
                   return (

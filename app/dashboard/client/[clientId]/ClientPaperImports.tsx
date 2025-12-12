@@ -16,6 +16,7 @@ interface Import {
 
 interface ClientPaperImportsProps {
   trainerId: string
+  clientId: string
   imports: Import[]
 }
 
@@ -28,7 +29,7 @@ const statusConfig = {
   failed: { label: 'Failed', className: 'bg-red-100 text-red-800' },
 }
 
-export function ClientPaperImports({ trainerId, imports }: ClientPaperImportsProps) {
+export function ClientPaperImports({ trainerId, clientId, imports }: ClientPaperImportsProps) {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [extractingIds, setExtractingIds] = useState<Set<string>>(new Set())
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set())
@@ -102,17 +103,17 @@ export function ClientPaperImports({ trainerId, imports }: ClientPaperImportsPro
 
       {imports && imports.length > 0 ? (
         <div className="mt-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {imports.map((importItem) => (
               <div
                 key={importItem.id}
-                className="overflow-hidden rounded-lg border border-gray-200 bg-white"
+                className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm"
               >
-                <div className="aspect-video relative bg-gray-100">
+                <div className="h-32 relative bg-gray-100">
                   <img
                     src={importItem.photo_url}
                     alt="Workout sheet"
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-contain"
                   />
                   <button
                     onClick={() => handleDelete(importItem.id)}
@@ -213,6 +214,7 @@ export function ClientPaperImports({ trainerId, imports }: ClientPaperImportsPro
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         trainerId={trainerId}
+        clientId={clientId}
       />
     </div>
   )
